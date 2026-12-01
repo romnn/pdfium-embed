@@ -80,22 +80,13 @@ mod bundled {
             TAG.replace('/', "%2F"),
             asset.name
         );
-        let archive = download(&url).wrap_err_with(|| {
+        let archive = download(&url, asset.sha256).wrap_err_with(|| {
             format!(
                 "download pdfium from {url}; to build offline, set PDFIUM_LIB_DIR to a directory \
                  that holds {} from that archive",
                 asset.member
             )
         })?;
-
-        let digest = format!("{:x}", sha2::Sha256::digest(&archive));
-        if digest != asset.sha256 {
-            eyre::bail!(
-                "{} has SHA-256 {digest}, but {TAG} published {}",
-                asset.name,
-                asset.sha256
-            );
-        }
 
         let library = extract(&archive, asset.member)
             .wrap_err_with(|| format!("extract {} from {}", asset.member, asset.name))?;
@@ -161,22 +152,39 @@ mod bundled {
         }
     }
 
-    /// Downloads `url`, retrying a failed or stalled attempt a few times to ride out brief
-    /// network failures.
-    fn download(url: &str) -> eyre::Result<Vec<u8>> {
+    /// Downloads `url` and checks that the archive has the SHA-256 `sha256`, retrying a few times
+    /// to ride out brief network failures.
+    ///
+    /// A download that ends with the wrong digest is retried like a failed one, since a transfer
+    /// can be cut short or corrupted without the request failing.
+    fn download(url: &str, sha256: &str) -> eyre::Result<Vec<u8>> {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_global(Some(DOWNLOAD_TIMEOUT))
             .build()
             .into();
         let mut attempt = 1;
         loop {
-            let result = agent.get(url).call().and_then(|mut response| {
-                response
-                    .body_mut()
-                    .with_config()
-                    .limit(MAX_ARCHIVE_BYTES)
-                    .read_to_vec()
-            });
+            let result = agent
+                .get(url)
+                .call()
+                .and_then(|mut response| {
+                    response
+                        .body_mut()
+                        .with_config()
+                        .limit(MAX_ARCHIVE_BYTES)
+                        .read_to_vec()
+                })
+                .map_err(eyre::Report::from)
+                .and_then(|archive| {
+                    let digest = format!("{:x}", sha2::Sha256::digest(&archive));
+                    if digest == sha256 {
+                        Ok(archive)
+                    } else {
+                        Err(eyre::eyre!(
+                            "the archive has SHA-256 {digest}, but {TAG} published {sha256}"
+                        ))
+                    }
+                });
             match result {
                 Ok(archive) => return Ok(archive),
                 Err(err) if attempt < DOWNLOAD_ATTEMPTS => {
@@ -184,7 +192,7 @@ mod bundled {
                     std::thread::sleep(RETRY_DELAY);
                     attempt += 1;
                 }
-                Err(err) => return Err(err.into()),
+                Err(err) => return Err(err),
             }
         }
     }
