@@ -20,6 +20,7 @@ cfg_select! {
 mod bundled {
     use eyre::WrapErr as _;
     use sha2::Digest as _;
+    use std::fmt::Write as _;
     use std::io::Read as _;
     use std::path::{Path, PathBuf};
     use std::time::Duration;
@@ -179,7 +180,10 @@ mod bundled {
                 })
                 .map_err(eyre::Report::from)
                 .and_then(|archive| {
-                    let digest = format!("{:x}", sha2::Sha256::digest(&archive));
+                    let mut digest = String::new();
+                    for byte in sha2::Sha256::digest(&archive) {
+                        write!(digest, "{byte:02x}")?;
+                    }
                     if digest == sha256 {
                         Ok(archive)
                     } else {
