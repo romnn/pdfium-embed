@@ -1,11 +1,30 @@
-# pdfium-embed
+<h1 align="center">pdfium-embed</h1>
 
-[![crates.io](https://img.shields.io/crates/v/pdfium-embed.svg)](https://crates.io/crates/pdfium-embed)
-[![docs.rs](https://img.shields.io/docsrs/pdfium-embed)](https://docs.rs/pdfium-embed)
-[![test](https://github.com/romnn/pdfium-embed/actions/workflows/test.yaml/badge.svg)](https://github.com/romnn/pdfium-embed/actions/workflows/test.yaml)
+<p align="center">pdfium for Rust, embedded in your binary at build time</p>
 
-Safe, serialized access to [pdfium] from Rust, with the pdfium library embedded in your binary
-at build time.
+<p align="center">
+    <a href="#usage">Usage</a> · <a href="#encrypted-documents">Encrypted documents</a> ·
+    <a href="#features">Features</a> · <a href="#supported-targets">Supported targets</a>
+</p>
+
+<p align="center">
+    <a href="https://github.com/romnn/pdfium-embed/actions/workflows/test.yaml"
+        ><img
+            alt="test status"
+            src="https://img.shields.io/github/actions/workflow/status/romnn/pdfium-embed/test.yaml?branch=main&label=test"
+    /></a>
+    <a href="https://deps.rs/repo/github/romnn/pdfium-embed"
+        ><img alt="dependency status" src="https://deps.rs/repo/github/romnn/pdfium-embed/status.svg"
+    /></a>
+    <a href="https://docs.rs/pdfium-embed"
+        ><img alt="docs.rs" src="https://img.shields.io/docsrs/pdfium-embed/latest?label=docs.rs"
+    /></a>
+    <a href="https://crates.io/crates/pdfium-embed"
+        ><img alt="crates.io" src="https://img.shields.io/crates/v/pdfium-embed"
+    /></a>
+</p>
+
+Safe, serialized access to [pdfium] from Rust.
 
 Your program needs no pdfium installed, downloads nothing at run time, and keeps no cache: the
 build script downloads the prebuilt pdfium for the target from [pdfium-binaries], checks it
@@ -15,16 +34,18 @@ At run time, the first call writes the library to a temporary directory and load
 ## How it differs
 
 - **From [pdfium-render]**, which this crate wraps: pdfium-render loads a pdfium you ship and
-  locate yourself, and its `thread_safe` feature only marks its types `Send` and `Sync`.
-  pdfium is not thread-safe, so pdfium-embed holds one process-wide lock around every call
-  into it and never hands out pdfium-render's types.
+  locate yourself, and its `thread_safe` feature locks a mutex around each single call into
+  pdfium, so another thread's calls can run between the calls of one operation.
+  pdfium is not thread-safe, so pdfium-embed holds one process-wide lock for a whole operation,
+  from loading the document to closing it, the closure `with_document` runs included, and never
+  hands out pdfium-render's types.
 - **From [pdfium-auto] and [pdfium-bundled]**: both fetch pdfium for you, into a per-user cache
   at run time or embedded at build time behind a `bundled` feature, and return pdfium-render's
   own types.
   pdfium-embed has no run-time download path at all: the build embeds the library, or, with the
   `bundled` feature off, you bring your own.
-  It also pins pdfium-render exactly (`=0.9.3`) to the one pdfium release its `pdfium_latest`
-  feature binds (`chromium/7881`), so the embedded library's ABI always matches the bindings.
+  It also pins pdfium-render exactly (`=0.9.6`) to the one pdfium release its `pdfium_latest`
+  feature binds (`chromium/8125`), so the embedded library's ABI always matches the bindings.
 
 The API is small: page count, page size, rendering to an RGBA image with a mandatory bound on
 the longest pixel edge, plain text, whole or within a character limit checked before the text is
@@ -116,7 +137,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 Call `Pdfium::bind` before the first `Pdfium::instance`; a process binds one library, once, and
 a failed attempt binds nothing.
 Loading a library runs its code, so name only a pdfium build you trust.
-The library must provide every function pdfium-render 0.9.3 binds, as the `chromium/7881` release
+The library must provide every function pdfium-render 0.9.6 binds, as the `chromium/8125` release
 of pdfium-binaries does.
 
 ## Supported targets
@@ -135,7 +156,7 @@ of pdfium-binaries does.
 | `aarch64-pc-windows-msvc`, `aarch64-pc-windows-gnullvm` | `pdfium-win-arm64.tgz`        |
 
 CI runs the tests on Linux (x86-64), macOS (Apple silicon) and Windows (x86-64).
-The macOS libraries need macOS 12 or later.
+The macOS libraries need macOS 13 or later.
 
 On musl, the pdfium library is a shared object, and a statically linked musl binary cannot load
 one: build with `RUSTFLAGS="-C target-feature=-crt-static"` so the binary links musl dynamically.
@@ -155,7 +176,7 @@ PDFIUM_LIB_DIR=/path/to/pdfium/lib cargo build
 The directory must contain `libpdfium.so`, `libpdfium.dylib` or `pdfium.dll` for the target,
 such as the `lib/` directory of the release archive (`bin/` on Windows).
 The build embeds that file as it is, without the SHA-256 check, so it should come from the
-`chromium/7881` release.
+`chromium/8125` release.
 
 ## At run time
 

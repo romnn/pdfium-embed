@@ -1,22 +1,26 @@
 //! Embeds the prebuilt pdfium library for the target when the `bundled` feature is on.
 
-#[cfg(feature = "bundled")]
-fn main() -> eyre::Result<()> {
-    println!("cargo::rerun-if-changed=build.rs");
-    bundled::embed()
-}
-
-/// Without `bundled`, the program binds a library it provides at run time, so there is nothing
-/// to build.
-#[cfg(not(feature = "bundled"))]
-fn main() {
-    println!("cargo::rerun-if-changed=build.rs");
+cfg_select! {
+    feature = "bundled" => {
+        fn main() -> eyre::Result<()> {
+            println!("cargo::rerun-if-changed=build.rs");
+            bundled::embed()
+        }
+    }
+    _ => {
+        /// Without `bundled`, the program binds a library it provides at run time, so there is
+        /// nothing to build.
+        fn main() {
+            println!("cargo::rerun-if-changed=build.rs");
+        }
+    }
 }
 
 #[cfg(feature = "bundled")]
 mod bundled {
     use eyre::WrapErr as _;
     use sha2::Digest as _;
+    use std::fmt::Write as _;
     use std::io::Read as _;
     use std::path::{Path, PathBuf};
     use std::time::Duration;
@@ -25,7 +29,7 @@ mod bundled {
     ///
     /// It must match the release that `pdfium-render`'s `pdfium_latest` feature names; see the
     /// comment on that dependency in Cargo.toml.
-    const TAG: &str = "chromium/7881";
+    const TAG: &str = "chromium/8125";
 
     const DOWNLOAD_ATTEMPTS: u32 = 4;
     const DOWNLOAD_TIMEOUT: Duration = Duration::from_mins(2);
@@ -98,35 +102,35 @@ mod bundled {
         let (name, sha256) = match (target_os, target_arch, target_env) {
             ("linux", "x86_64", "gnu") => (
                 "pdfium-linux-x64.tgz",
-                "1470e21b8b4a3b4ad7f85684e2da11d94f3b69a86d81dee11b9b6709d927ac1d",
+                "e1c3ce6e270cb5e0c20816b379ad9f2c1309972697c505f508de92bf5e7d6659",
             ),
             ("linux", "aarch64", "gnu") => (
                 "pdfium-linux-arm64.tgz",
-                "ee7f7b7d5468958336a818c1cd580bdd20972846b7377b13f9a923d92d1d4674",
+                "8b8818f2ec57d1b213d952ca6d7f0ffeca9d0110487d0e20ad83ba918bc92efa",
             ),
             ("linux", "x86_64", "musl") => (
                 "pdfium-linux-musl-x64.tgz",
-                "8a8cdfc6c79865269f74bf0e9ca476cdd8a9908ea7e0b0abcfc1525d59fb7257",
+                "280e965dd262d22e7c34e5eda1052a072553db50fa4e92be3399ac484e43eb39",
             ),
             ("linux", "aarch64", "musl") => (
                 "pdfium-linux-musl-arm64.tgz",
-                "4c6e678e820c390c3ffc1f720a25386e3b637aa42ecf99446672146d793dac46",
+                "d13a4e6e7863b9223f80a0cf55421d929e51943a3e39f34b4b7ae5446b1ce764",
             ),
             ("macos", "x86_64", _) => (
                 "pdfium-mac-x64.tgz",
-                "6dedf83990e0e3d6b7c93c9e7589c5a126b0ae14b7464d76120cff7a26afb18b",
+                "8a5193535b80c7215d8932f6647ae5097465b6dba2811602c21e120c2af112b0",
             ),
             ("macos", "aarch64", _) => (
                 "pdfium-mac-arm64.tgz",
-                "52e94ca5aa8847934330daf3f8150c190682c5ca93831468794f8b90d4392e40",
+                "4939bd935ac83ddc09a3a4f038bc43a19cea1660316a3667f26cb07a070e139d",
             ),
             ("windows", "x86_64", _) => (
                 "pdfium-win-x64.tgz",
-                "73cc0de638ac2095e7445bf56a38200a5b7c7ca0e9f4ba144598f2457377ac08",
+                "9a964261760cff52570aabf038ab346d3a5034dd8b30d0d5fe8861235d356b8b",
             ),
             ("windows", "aarch64", _) => (
                 "pdfium-win-arm64.tgz",
-                "d3035d4d2cacac6ecd1a2ece197a3d702a1b2a58466276b9f870b8cb278a9d84",
+                "d394ba61991fb53f4d87f70988035f337d9e73f2bd2c3c1b966df8c43fcabb05",
             ),
             _ => return None,
         };
@@ -176,7 +180,10 @@ mod bundled {
                 })
                 .map_err(eyre::Report::from)
                 .and_then(|archive| {
-                    let digest = format!("{:x}", sha2::Sha256::digest(&archive));
+                    let mut digest = String::new();
+                    for byte in sha2::Sha256::digest(&archive) {
+                        write!(digest, "{byte:02x}")?;
+                    }
                     if digest == sha256 {
                         Ok(archive)
                     } else {
