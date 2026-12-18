@@ -4,12 +4,14 @@
 
 ## Context
 
-pdfium is not thread-safe: its parser state and error codes are process-global and unprotected.
+pdfium is not thread-safe: its parser state is process-global and unprotected.
 pdfium-render's `thread_safe` feature marks its wrapper types `Send` and `Sync` and locks one
 process-wide mutex around each single call into pdfium.
 It releases that mutex between calls, so another thread's calls can run between loading a
-document, reading its pages and closing it, and change pdfium's global state, such as the error
-code a failed load leaves behind, before the operation reads it.
+document, reading its pages and closing it, and change pdfium's global state before the operation
+reads it.
+Outside Windows that includes the error code a failed load leaves behind.
+On Windows pdfium keeps that code in the thread's own last-error slot.
 Handing pdfium-render's types to callers would leave every caller responsible for holding a lock
 across the calls of an operation, and one caller that does not races with all the others.
 
