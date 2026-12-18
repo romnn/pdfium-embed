@@ -8,7 +8,8 @@
 - **Bounded page text.** `Document::page_text_limited` fails with `DocumentError::PageTextTooLong`
   before copying more text out of pdfium than the caller allows.
 - **Breaking: pdfium chromium/8125 with pdfium-render 0.9.6.** `bundled` embeds the newer
-  pdfium, and a library bound with `bundled` off must provide every function of that release.
+  pdfium, which needs macOS 13 or later instead of 12, and a library bound with `bundled` off
+  must provide every function of that release.
 - **A corrupted pdfium download is retried.** The build retries a download whose SHA-256 does not
   match, like a failed one, instead of failing at once.
 

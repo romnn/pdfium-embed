@@ -34,9 +34,11 @@ At run time, the first call writes the library to a temporary directory and load
 ## How it differs
 
 - **From [pdfium-render]**, which this crate wraps: pdfium-render loads a pdfium you ship and
-  locate yourself, and its `thread_safe` feature only marks its types `Send` and `Sync`.
-  pdfium is not thread-safe, so pdfium-embed holds one process-wide lock around every call
-  into it and never hands out pdfium-render's types.
+  locate yourself, and its `thread_safe` feature locks a mutex around each single call into
+  pdfium, so another thread's calls can run between the calls of one operation.
+  pdfium is not thread-safe, so pdfium-embed holds one process-wide lock for a whole operation,
+  from loading the document to closing it, the closure `with_document` runs included, and never
+  hands out pdfium-render's types.
 - **From [pdfium-auto] and [pdfium-bundled]**: both fetch pdfium for you, into a per-user cache
   at run time or embedded at build time behind a `bundled` feature, and return pdfium-render's
   own types.
@@ -154,7 +156,7 @@ of pdfium-binaries does.
 | `aarch64-pc-windows-msvc`, `aarch64-pc-windows-gnullvm` | `pdfium-win-arm64.tgz`        |
 
 CI runs the tests on Linux (x86-64), macOS (Apple silicon) and Windows (x86-64).
-The macOS libraries need macOS 12 or later.
+The macOS libraries need macOS 13 or later.
 
 On musl, the pdfium library is a shared object, and a statically linked musl binary cannot load
 one: build with `RUSTFLAGS="-C target-feature=-crt-static"` so the binary links musl dynamically.
