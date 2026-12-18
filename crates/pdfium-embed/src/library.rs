@@ -88,11 +88,10 @@ mod bundled {
             }
         })?;
 
-        let result = initialize(pr::Pdfium::bind_to_library(&path));
-        // A loaded library stays mapped after its file is deleted on Linux and macOS.
+        // Returning drops `directory`, which deletes the library: a loaded library stays mapped
+        // after its file is deleted on Linux and macOS.
         // Windows refuses to delete a loaded DLL, and `TempDir` ignores that failure, so the
         // directory stays behind there.
-        drop(directory);
-        result
+        initialize(pr::Pdfium::bind_to_library(&path))
     }
 }

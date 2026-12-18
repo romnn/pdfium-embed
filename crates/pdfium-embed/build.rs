@@ -1,16 +1,19 @@
 //! Embeds the prebuilt pdfium library for the target when the `bundled` feature is on.
 
-#[cfg(feature = "bundled")]
-fn main() -> eyre::Result<()> {
-    println!("cargo::rerun-if-changed=build.rs");
-    bundled::embed()
-}
-
-/// Without `bundled`, the program binds a library it provides at run time, so there is nothing
-/// to build.
-#[cfg(not(feature = "bundled"))]
-fn main() {
-    println!("cargo::rerun-if-changed=build.rs");
+cfg_select! {
+    feature = "bundled" => {
+        fn main() -> eyre::Result<()> {
+            println!("cargo::rerun-if-changed=build.rs");
+            bundled::embed()
+        }
+    }
+    _ => {
+        /// Without `bundled`, the program binds a library it provides at run time, so there is
+        /// nothing to build.
+        fn main() {
+            println!("cargo::rerun-if-changed=build.rs");
+        }
+    }
 }
 
 #[cfg(feature = "bundled")]
