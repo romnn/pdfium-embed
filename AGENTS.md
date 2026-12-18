@@ -20,3 +20,13 @@ A change that alters a recorded decision needs a new ADR that supersedes the old
 - The first build downloads pdfium; `PDFIUM_LIB_DIR` points at a local copy instead.
 - Bumping `pdfium-render` means moving `TAG` and every digest in `build.rs` with it
   ([ADR 1](adr/0001-embed-one-pinned-pdfium-build-at-build-time.md)).
+
+## Releases
+
+- The user-facing surfaces are the public Rust API, the `bundled` feature, the `PDFIUM_LIB_DIR`
+  build variable and the list of targets `bundled` supports.
+  A patch release keeps all of them working; anything that can break a user's build or code is
+  a minor release.
+- A pull request with a change users notice adds one bullet under `## Unreleased` in
+  [CHANGELOG.md](CHANGELOG.md), led by `**Breaking:**` when it can break a user's build or code.
+  CI, tooling, tests, refactors and dependency bumps get no entry.

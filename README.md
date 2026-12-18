@@ -1,11 +1,30 @@
-# pdfium-embed
+<h1 align="center">pdfium-embed</h1>
 
-[![crates.io](https://img.shields.io/crates/v/pdfium-embed.svg)](https://crates.io/crates/pdfium-embed)
-[![docs.rs](https://img.shields.io/docsrs/pdfium-embed)](https://docs.rs/pdfium-embed)
-[![test](https://github.com/romnn/pdfium-embed/actions/workflows/test.yaml/badge.svg)](https://github.com/romnn/pdfium-embed/actions/workflows/test.yaml)
+<p align="center">pdfium for Rust, embedded in your binary at build time</p>
 
-Safe, serialized access to [pdfium] from Rust, with the pdfium library embedded in your binary
-at build time.
+<p align="center">
+    <a href="#usage">Usage</a> · <a href="#encrypted-documents">Encrypted documents</a> ·
+    <a href="#features">Features</a> · <a href="#supported-targets">Supported targets</a>
+</p>
+
+<p align="center">
+    <a href="https://github.com/romnn/pdfium-embed/actions/workflows/test.yaml"
+        ><img
+            alt="test status"
+            src="https://img.shields.io/github/actions/workflow/status/romnn/pdfium-embed/test.yaml?branch=main&label=test"
+    /></a>
+    <a href="https://deps.rs/repo/github/romnn/pdfium-embed"
+        ><img alt="dependency status" src="https://deps.rs/repo/github/romnn/pdfium-embed/status.svg"
+    /></a>
+    <a href="https://docs.rs/pdfium-embed"
+        ><img alt="docs.rs" src="https://img.shields.io/docsrs/pdfium-embed/latest?label=docs.rs"
+    /></a>
+    <a href="https://crates.io/crates/pdfium-embed"
+        ><img alt="crates.io" src="https://img.shields.io/crates/v/pdfium-embed"
+    /></a>
+</p>
+
+Safe, serialized access to [pdfium] from Rust.
 
 Your program needs no pdfium installed, downloads nothing at run time, and keeps no cache: the
 build script downloads the prebuilt pdfium for the target from [pdfium-binaries], checks it
