@@ -23,16 +23,13 @@ image.workspace = true
 parking_lot.workspace = true
 tempfile = { workspace = true, optional = true }
 thiserror.workspace = true
-# Pinned exactly: `pdfium_latest` names one pdfium release (chromium/7881 for 0.9.3), and the
+# Pinned exactly: `pdfium_latest` names one pdfium release (chromium/8125 for 0.9.6), and the
 # library build.rs embeds must match that ABI.
 # dlsym lookups for newer entry points (such as `FPDF_StructElement_GetExpansion`) fail at bind
 # time if the library is older, and renamed or removed symbols fail if it is newer.
 # When bumping this dependency, also move `TAG` and the digests in build.rs to the chromium
 # release that the new `pdfium_latest` names (see pdfium-render's `[features]` table).
-# 0.9.2's custom font provider callback broke aarch64 Linux (`c_char` cast, upstream #260); 0.9.3
-# fixes it, along with two heap corruptions (a use-after-free on document close and a double
-# free on object drop).
-pdfium-render = { version = "=0.9.3", features = ["pdfium_latest", "image_latest", "thread_safe"] }
+pdfium-render = { version = "=0.9.6", features = ["pdfium_latest", "image_latest", "thread_safe"] }
 
 [build-dependencies]
 eyre = { workspace = true, optional = true }
