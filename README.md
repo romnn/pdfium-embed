@@ -44,8 +44,8 @@ At run time, the first call writes the library to a temporary directory and load
   own types.
   pdfium-embed has no run-time download path at all: the build embeds the library, or, with the
   `bundled` feature off, you bring your own.
-  It also pins pdfium-render exactly (`=0.9.6`) to the one pdfium release its `pdfium_latest`
-  feature binds (`chromium/8125`), so the embedded library's ABI always matches the bindings.
+  It also pins pdfium-render exactly (`=0.9.7`) to the one pdfium release its `pdfium_latest`
+  feature binds (`chromium/8179`), so the embedded library's ABI always matches the bindings.
 
 The API is small: page count, page size, rendering to an RGBA image with a mandatory bound on
 the longest pixel edge, plain text, whole or within a character limit checked before the text is
@@ -157,7 +157,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 Call `Pdfium::bind` before the first `Pdfium::instance`; a process binds one library, once, and
 a failed attempt binds nothing.
 Loading a library runs its code, so name only a pdfium build you trust.
-The library must provide every function pdfium-render 0.9.6 binds, as the `chromium/8125` release
+The library must provide every function pdfium-render 0.9.7 binds, as the `chromium/8179` release
 of pdfium-binaries does.
 
 ## Supported targets
@@ -196,7 +196,7 @@ PDFIUM_LIB_DIR=/path/to/pdfium/lib cargo build
 The directory must contain `libpdfium.so`, `libpdfium.dylib` or `pdfium.dll` for the target,
 such as the `lib/` directory of the release archive (`bin/` on Windows).
 The build embeds that file as it is, without the SHA-256 check, so it should come from the
-`chromium/8125` release.
+`chromium/8179` release.
 
 ## At run time
 
