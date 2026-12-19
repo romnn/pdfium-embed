@@ -650,6 +650,7 @@ dependencies = [
  "image",
  "parking_lot",
  "pdfium-render",
+ "rustls",
  "sha2",
  "tar",
  "tempfile",
@@ -817,6 +818,7 @@ dependencies = [
  "aws-lc-rs",
  "log",
  "once_cell",
+ "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",
@@ -1055,7 +1057,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d14ef2a0a9a4a8ae4425f87bf7e33a29dcbb7ccfa382d5becaae62dca7e588a4"
 dependencies = [
  "base64",
- "flate2",
  "log",
  "percent-encoding",
  "rustls",

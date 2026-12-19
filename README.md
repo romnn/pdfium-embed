@@ -116,9 +116,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## Features
 
-| Feature             | Effect                                                                                    |
-| ------------------- | ----------------------------------------------------------------------------------------- |
+| Feature             | Effect                                                                                       |
+| ------------------- | -------------------------------------------------------------------------------------------- |
 | `bundled` (default) | The build script downloads pdfium for the target and embeds it; `Library::Bundled` binds it. |
+| `ring` (default)    | `bundled`, with [ring] checking the download's TLS connection.                               |
+| `aws-lc-rs`         | `bundled`, with [aws-lc-rs] checking the download's TLS connection, even when `ring` is on.  |
+
+`bundled` needs one of the two TLS providers, and the build fails with an error naming them if
+neither is on.
+Both only secure the download in the build script, which runs on the build machine, so the
+program you ship contains neither, and a cross-compiled build compiles them for the build machine
+only.
+ring, the default, compiles a small C and assembly core with the build machine's C compiler.
+aws-lc-rs compiles AWS-LC, a much larger C library, which also needs cmake and bindgen on a
+build machine it ships no pregenerated bindings for.
+Choose it when your program already uses aws-lc-rs, so the build compiles one provider instead of
+two:
+
+```toml
+pdfium-embed = { version = "0.1", default-features = false, features = ["aws-lc-rs"] }
+```
+
+Neither provider is pure Rust.
+[rustls-rustcrypto], the pure-Rust one, is an alpha release that warns against production use, so
+this crate does not offer it.
 
 With `bundled` off, the build downloads nothing and the crate binds a pdfium library you provide:
 the one on the system's library search path by default (`Library::System`), or a file you name.
@@ -205,3 +226,6 @@ directory.
 [pdfium-render]: https://crates.io/crates/pdfium-render
 [pdfium-auto]: https://crates.io/crates/pdfium-auto
 [pdfium-bundled]: https://crates.io/crates/pdfium-bundled
+[ring]: https://crates.io/crates/ring
+[aws-lc-rs]: https://crates.io/crates/aws-lc-rs
+[rustls-rustcrypto]: https://crates.io/crates/rustls-rustcrypto
