@@ -30,7 +30,7 @@ mod bundled {
     ///
     /// It must match the release that `pdfium-render`'s `pdfium_latest` feature names; see the
     /// comment on that dependency in Cargo.toml.
-    const TAG: &str = "chromium/8125";
+    const TAG: &str = "chromium/8179";
 
     const DOWNLOAD_ATTEMPTS: u32 = 4;
     const DOWNLOAD_TIMEOUT: Duration = Duration::from_mins(2);
@@ -103,35 +103,35 @@ mod bundled {
         let (name, sha256) = match (target_os, target_arch, target_env) {
             ("linux", "x86_64", "gnu") => (
                 "pdfium-linux-x64.tgz",
-                "e1c3ce6e270cb5e0c20816b379ad9f2c1309972697c505f508de92bf5e7d6659",
+                "b4766a6bf2856efbcc6c3cc7d6ae9022bdc6bb36ddc1acdd92d1f1873f773f4b",
             ),
             ("linux", "aarch64", "gnu") => (
                 "pdfium-linux-arm64.tgz",
-                "8b8818f2ec57d1b213d952ca6d7f0ffeca9d0110487d0e20ad83ba918bc92efa",
+                "18bb6d568257b28d14f6c3b8bfb48caf73d4615b319ca4d43b424c2a03431d9f",
             ),
             ("linux", "x86_64", "musl") => (
                 "pdfium-linux-musl-x64.tgz",
-                "280e965dd262d22e7c34e5eda1052a072553db50fa4e92be3399ac484e43eb39",
+                "fa87151e6c565f9bc919cf9fc698961fa6f47023e408551d08e589717ec2bf3c",
             ),
             ("linux", "aarch64", "musl") => (
                 "pdfium-linux-musl-arm64.tgz",
-                "d13a4e6e7863b9223f80a0cf55421d929e51943a3e39f34b4b7ae5446b1ce764",
+                "b6b6706d9f208ece6e1e3af11a724eca99da2217fa21bffeb47c4c378219f69e",
             ),
             ("macos", "x86_64", _) => (
                 "pdfium-mac-x64.tgz",
-                "8a5193535b80c7215d8932f6647ae5097465b6dba2811602c21e120c2af112b0",
+                "b29bbfe37efcad5b443fa3556c0485ec96fc1992d5b19d84df49d48fbed1d0d2",
             ),
             ("macos", "aarch64", _) => (
                 "pdfium-mac-arm64.tgz",
-                "4939bd935ac83ddc09a3a4f038bc43a19cea1660316a3667f26cb07a070e139d",
+                "44b7c6f55dd33454d0909728bd0adf6c86a8e141b36f07a6b6f50e228e1dfb46",
             ),
             ("windows", "x86_64", _) => (
                 "pdfium-win-x64.tgz",
-                "9a964261760cff52570aabf038ab346d3a5034dd8b30d0d5fe8861235d356b8b",
+                "836a77c9053f624839c66010cddea7b675628a36b8831d2330178bb169d241b6",
             ),
             ("windows", "aarch64", _) => (
                 "pdfium-win-arm64.tgz",
-                "d394ba61991fb53f4d87f70988035f337d9e73f2bd2c3c1b966df8c43fcabb05",
+                "9c659bf0cd9bdefcbf7ec0e4b1675c2961e0fdfd4ce097b411efd9742832fe06",
             ),
             _ => return None,
         };
