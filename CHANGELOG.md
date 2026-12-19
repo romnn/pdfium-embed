@@ -7,9 +7,10 @@
   `Pdfium::with_document_password` opens it, and `Document::is_encrypted` reports encryption.
 - **Bounded page text.** `Document::page_text_limited` fails with `DocumentError::PageTextTooLong`
   before copying more text out of pdfium than the caller allows.
-- **Breaking: pdfium chromium/8125 with pdfium-render 0.9.6.** `bundled` embeds the newer
+- **Breaking: pdfium chromium/8179 with pdfium-render 0.9.7.** `bundled` embeds the newer
   pdfium, which needs macOS 13 or later instead of 12, and a library bound with `bundled` off
   must provide every function of that release.
+  chrono, which RUSTSEC-2026-0543 marks unmaintained, leaves the dependency tree.
 - **Breaking: `ring` and `aws-lc-rs` pick the TLS provider of the pdfium download.** The default
   `ring` no longer enables AWS-LC's C library, which ureq 3.6 enables by default, and `aws-lc-rs`
   opts into it. A build that enables `bundled` with the default features off must add one of them.
