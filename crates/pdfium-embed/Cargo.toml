@@ -14,9 +14,14 @@ include = ["/src", "/build.rs", "/tests", "/README.md", "/LICENSE-MIT", "/LICENS
 workspace = true
 
 [features]
-default = ["bundled"]
+default = ["bundled", "ring"]
 # Downloads the prebuilt pdfium for the target at build time and embeds it in the binary.
-bundled = ["dep:tempfile", "dep:eyre", "dep:flate2", "dep:sha2", "dep:tar", "dep:ureq"]
+# The download needs one of the TLS crypto providers below.
+bundled = ["dep:tempfile", "dep:eyre", "dep:flate2", "dep:sha2", "dep:tar", "dep:rustls", "dep:ureq"]
+# `bundled`, with ring as the TLS crypto provider, which needs only the build machine's C compiler.
+ring = ["bundled", "rustls/ring"]
+# `bundled`, with aws-lc-rs as the TLS crypto provider; it wins when `ring` is enabled too.
+aws-lc-rs = ["bundled", "rustls/aws-lc-rs"]
 
 [dependencies]
 image.workspace = true
@@ -34,6 +39,7 @@ pdfium-render = { version = "=0.9.6", features = ["pdfium_latest", "image_latest
 [build-dependencies]
 eyre = { workspace = true, optional = true }
 flate2 = { workspace = true, optional = true }
+rustls = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
 tar = { workspace = true, optional = true }
 ureq = { workspace = true, optional = true }
@@ -46,5 +52,5 @@ googletest.workspace = true
 rustdoc-args = ["--cfg", "docsrs"]
 
 [package.metadata.cargo-fc]
-# `default` enables exactly `bundled`, so the `default` row already covers it.
-exclude_features = ["bundled"]
+# `bundled` alone has no TLS provider and fails to build; `default` enables exactly `ring`.
+exclude_features = ["bundled", "ring"]

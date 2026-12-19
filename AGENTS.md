@@ -23,8 +23,8 @@ A change that alters a recorded decision needs a new ADR that supersedes the old
 
 ## Releases
 
-- The user-facing surfaces are the public Rust API, the `bundled` feature, the `PDFIUM_LIB_DIR`
-  build variable and the list of targets `bundled` supports.
+- The user-facing surfaces are the public Rust API, the `bundled`, `ring` and `aws-lc-rs`
+  features, the `PDFIUM_LIB_DIR` build variable and the list of targets `bundled` supports.
   A patch release keeps all of them working; anything that can break a user's build or code is
   a minor release.
 - A pull request with a change users notice adds one bullet under `## Unreleased` in

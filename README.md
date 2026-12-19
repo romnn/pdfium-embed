@@ -116,9 +116,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## Features
 
-| Feature             | Effect                                                                                    |
-| ------------------- | ----------------------------------------------------------------------------------------- |
+| Feature             | Effect                                                                                       |
+| ------------------- | -------------------------------------------------------------------------------------------- |
 | `bundled` (default) | The build script downloads pdfium for the target and embeds it; `Library::Bundled` binds it. |
+| `ring` (default)    | `bundled`, with [ring] checking the download's TLS connection.                               |
+| `aws-lc-rs`         | `bundled`, with [aws-lc-rs] checking the download's TLS connection, even when `ring` is on.  |
+
+`bundled` needs one of the two TLS providers, and the build fails with an error naming them if
+neither is on.
+The provider only secures the download in the build script, so it is compiled for the build
+machine, also in a cross-compiled build, and none of it ends up in your program.
+ring, the default, compiles a small C and assembly core with the build machine's C compiler.
+aws-lc-rs compiles AWS-LC, a much larger C library.
+The features choose only the provider pdfium-embed itself asks for: another build dependency that
+enables ureq's default features still compiles AWS-LC.
+To use aws-lc-rs alone:
+
+```toml
+pdfium-embed = { version = "0.1", default-features = false, features = ["aws-lc-rs"] }
+```
+
+Neither provider is pure Rust.
+[rustls-rustcrypto], the pure-Rust one, is an alpha release that warns against production use, so
+this crate does not offer it.
 
 With `bundled` off, the build downloads nothing and the crate binds a pdfium library you provide:
 the one on the system's library search path by default (`Library::System`), or a file you name.
@@ -205,3 +225,6 @@ directory.
 [pdfium-render]: https://crates.io/crates/pdfium-render
 [pdfium-auto]: https://crates.io/crates/pdfium-auto
 [pdfium-bundled]: https://crates.io/crates/pdfium-bundled
+[ring]: https://crates.io/crates/ring
+[aws-lc-rs]: https://crates.io/crates/aws-lc-rs
+[rustls-rustcrypto]: https://crates.io/crates/rustls-rustcrypto

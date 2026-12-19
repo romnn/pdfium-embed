@@ -19,8 +19,13 @@ thiserror = "2"
 eyre = "0.6"
 flate2 = "1"
 sha2 = "0.11.3"
+# The build script hands ureq the TLS crypto provider that pdfium-embed's `ring` or `aws-lc-rs`
+# feature selects, in place of ureq's own choice, aws-lc-rs since 3.6.
+# ureq and rustls move together: ureq takes the provider as its own rustls type, and build.rs
+# expects rustls to deprecate its ring provider, which 0.23.48, the version ureq 3.6 requires, does.
+rustls = { version = "0.23.48", default-features = false }
 tar = "0.4"
-ureq = "3"
+ureq = { version = "~3.6.0", default-features = false, features = ["gzip", "rustls-no-provider", "rustls-webpki-roots"] }
 
 # Dev dependencies
 color-eyre = "0.6"

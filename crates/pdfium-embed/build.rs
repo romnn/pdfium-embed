@@ -23,6 +23,7 @@ mod bundled {
     use std::fmt::Write as _;
     use std::io::Read as _;
     use std::path::{Path, PathBuf};
+    use std::sync::Arc;
     use std::time::Duration;
 
     /// The pdfium-binaries release whose ABI the pinned `pdfium-render` binds.
@@ -164,6 +165,11 @@ mod bundled {
     fn download(url: &str, sha256: &str) -> eyre::Result<Vec<u8>> {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_global(Some(DOWNLOAD_TIMEOUT))
+            .tls_config(
+                ureq::tls::TlsConfig::builder()
+                    .unversioned_rustls_crypto_provider(Arc::new(crypto_provider()))
+                    .build(),
+            )
             .build()
             .into();
         let mut attempt = 1;
@@ -201,6 +207,33 @@ mod bundled {
                 }
                 Err(err) => return Err(err),
             }
+        }
+    }
+
+    cfg_select! {
+        feature = "aws-lc-rs" => {
+            /// Returns aws-lc-rs, which checks the download's TLS connection with the
+            /// `aws-lc-rs` feature, whether or not `ring` is enabled too.
+            fn crypto_provider() -> rustls::crypto::CryptoProvider {
+                rustls::crypto::aws_lc_rs::default_provider()
+            }
+        }
+        feature = "ring" => {
+            /// Returns ring, which checks the download's TLS connection with the `ring` feature.
+            #[expect(
+                deprecated,
+                reason = "rustls deprecates ring for lacking post-quantum key exchange, which \
+                          protects nothing here: the archive is public and its SHA-256 is pinned"
+            )]
+            fn crypto_provider() -> rustls::crypto::CryptoProvider {
+                rustls::crypto::ring::default_provider()
+            }
+        }
+        _ => {
+            compile_error!(
+                "the `bundled` feature of pdfium-embed needs a TLS crypto provider: enable its \
+                 `ring` or `aws-lc-rs` feature"
+            );
         }
     }
 
