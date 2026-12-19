@@ -124,14 +124,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 `bundled` needs one of the two TLS providers, and the build fails with an error naming them if
 neither is on.
-Both only secure the download in the build script, which runs on the build machine, so the
-program you ship contains neither, and a cross-compiled build compiles them for the build machine
-only.
+The provider only secures the download in the build script, so it is compiled for the build
+machine, also in a cross-compiled build, and none of it ends up in your program.
 ring, the default, compiles a small C and assembly core with the build machine's C compiler.
-aws-lc-rs compiles AWS-LC, a much larger C library, which also needs cmake and bindgen on a
-build machine it ships no pregenerated bindings for.
-Choose it when your program already uses aws-lc-rs, so the build compiles one provider instead of
-two:
+aws-lc-rs compiles AWS-LC, a much larger C library.
+The features choose only the provider pdfium-embed itself asks for: another build dependency that
+enables ureq's default features still compiles AWS-LC.
+To use aws-lc-rs alone:
 
 ```toml
 pdfium-embed = { version = "0.1", default-features = false, features = ["aws-lc-rs"] }
