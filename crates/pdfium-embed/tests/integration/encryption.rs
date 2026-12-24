@@ -60,6 +60,25 @@ fn password_protected_document_needs_its_password() -> eyre::Result<()> {
     Ok(())
 }
 
+/// A password with a NUL character is a wrong one, and later calls still work.
+#[test]
+fn password_with_a_nul_character_is_wrong() -> eyre::Result<()> {
+    let pdfium = Pdfium::instance()?;
+
+    for pdf_bytes in [user_password_pdf()?, crate::fixture("text.pdf")?] {
+        assert_that!(
+            is_encrypted(pdfium, &pdf_bytes, Some("user\0")),
+            err(matches_pattern!(DocumentError::Encrypted(_)))
+        );
+    }
+
+    assert_that!(
+        is_encrypted(pdfium, &user_password_pdf()?, Some("user")),
+        ok(eq(&true))
+    );
+    Ok(())
+}
+
 /// A document with an empty user password opens like any other, so only `is_encrypted` tells
 /// the caller it is encrypted.
 #[test]

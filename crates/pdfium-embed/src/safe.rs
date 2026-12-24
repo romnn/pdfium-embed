@@ -511,6 +511,7 @@ impl Pdfium {
     ///
     /// Returns [`DocumentError::Encrypted`](crate::DocumentError::Encrypted) if the password is
     /// wrong, another error if the PDF cannot be loaded, and the closure's error if it fails.
+    /// A password with a NUL character is wrong for every PDF, an unencrypted one included.
     pub fn with_document_password<F, R, E>(
         &self,
         pdf_bytes: &[u8],
@@ -547,6 +548,13 @@ fn load_document<'a>(
     password: Option<&str>,
 ) -> Result<pr::PdfDocument<'a>, crate::DocumentError> {
     use pr::PdfiumInternalError::{PasswordError, SecurityError};
+
+    // pdfium takes the password as a C string, which cannot hold a NUL.
+    if password.is_some_and(|password| password.contains('\0')) {
+        return Err(crate::DocumentError::Encrypted(
+            pr::PdfiumError::PdfiumLibraryInternalError(PasswordError),
+        ));
+    }
 
     pdfium
         .load_pdf_from_byte_slice(pdf_bytes, password)
