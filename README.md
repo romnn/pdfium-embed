@@ -197,6 +197,8 @@ The directory must contain `libpdfium.so`, `libpdfium.dylib` or `pdfium.dll` for
 such as the `lib/` directory of the release archive (`bin/` on Windows).
 The build embeds that file as it is, without the SHA-256 check, so it should come from the
 `chromium/8179` release.
+Cargo notices a replaced library by its date, and a file unpacked from a release archive keeps an
+old one: `touch` the library after you replace it.
 
 ## At run time
 
