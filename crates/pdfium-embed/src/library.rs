@@ -18,7 +18,8 @@ pub enum Library {
     #[cfg(feature = "bundled")]
     #[default]
     Bundled,
-    /// The pdfium shared library file at this path.
+    /// The pdfium shared library file at this path, which is relative to the working directory
+    /// unless it is absolute.
     ///
     /// Loading a library runs its code, so name only a pdfium build you trust.
     /// It must provide every function the pinned `pdfium-render` binds, as the pdfium release
@@ -36,7 +37,12 @@ pub(crate) fn bind(library: &Library) -> Result<(), InitError> {
     match library {
         #[cfg(feature = "bundled")]
         Library::Bundled => bundled::bind(),
-        Library::Path(path) => initialize(pr::Pdfium::bind_to_library(path)),
+        // The platform's loader searches the system for a name without a directory.
+        Library::Path(path) => initialize(
+            std::path::absolute(path)
+                .map_err(pr::PdfiumError::IoError)
+                .and_then(pr::Pdfium::bind_to_library),
+        ),
         Library::System => initialize(pr::Pdfium::bind_to_system_library()),
     }
 }

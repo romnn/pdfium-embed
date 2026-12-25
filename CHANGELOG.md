@@ -16,6 +16,9 @@
   opts into it. A build that enables `bundled` with the default features off must add one of them.
 - **A corrupted pdfium download is retried.** The build retries a download whose SHA-256 does not
   match, like a failed one, instead of failing at once.
+- **`Library::Path` always opens the file it names.** A bare file name such as `libpdfium.so` is the
+  file in the working directory, no longer a name the platform's loader searches the system for.
+  A path that starts with a loader's token, such as `@rpath` or `$ORIGIN`, is a plain path now.
 
 ## v0.1.1
 

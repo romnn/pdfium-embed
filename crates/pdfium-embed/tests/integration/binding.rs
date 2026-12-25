@@ -34,5 +34,15 @@ cfg_select! {
                 assert!(matches!(err, Some(InitError::BindLibrary(_))), "{err:?}");
             }
         }
+
+        /// A bare file name names the file in the working directory, here the crate's manifest,
+        /// so it fails like that file's whole path does.
+        #[test]
+        fn a_bare_file_name_is_a_file_in_the_working_directory() {
+            let bare = Pdfium::bind(&Library::Path("Cargo.toml".into())).err();
+            let manifest = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+            let whole = Pdfium::bind(&Library::Path(manifest.into())).err();
+            assert_eq!(format!("{bare:?}"), format!("{whole:?}"));
+        }
     }
 }
