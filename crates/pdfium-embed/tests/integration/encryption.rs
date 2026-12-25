@@ -91,6 +91,21 @@ fn empty_password_document_opens_but_is_encrypted() -> eyre::Result<()> {
     Ok(())
 }
 
+/// The pages of a document that needs a password can be copied, into one that needs none.
+#[test]
+fn copies_pages_of_a_password_protected_document() -> eyre::Result<()> {
+    let pdf_bytes = user_password_pdf()?;
+    let pdfium = Pdfium::instance()?;
+
+    let copy = pdfium.with_document_password(&pdf_bytes, "user", |document| {
+        document.copy_page_range(0, 1)
+    })?;
+
+    assert_that!(pdfium.num_pages(&copy)?, eq(1));
+    assert_that!(is_encrypted(pdfium, &copy, None), ok(eq(&false)));
+    Ok(())
+}
+
 #[test]
 fn unencrypted_document_is_not_encrypted() -> eyre::Result<()> {
     let pdf_bytes = crate::fixture("text.pdf")?;

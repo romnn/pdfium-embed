@@ -241,6 +241,27 @@ fn copy_page_range_extracts_subset_pdf() -> eyre::Result<()> {
     Ok(())
 }
 
+/// An open document copies its own pages, so one load serves several parts.
+#[test]
+fn copy_page_range_splits_an_open_document() -> eyre::Result<()> {
+    let pdf_bytes = text_pdf()?;
+    let pdfium = Pdfium::instance()?;
+
+    let parts = pdfium.with_document(&pdf_bytes, |document| {
+        (0..document.num_pages())
+            .map(|page_index| document.copy_page_range(page_index, 1))
+            .collect::<Result<Vec<_>, DocumentError>>()
+    })?;
+
+    let mut page_widths = Vec::new();
+    for part in &parts {
+        assert_that!(pdfium.num_pages(part)?, eq(1));
+        page_widths.push(pdfium.page_dimensions(part, 0)?.width_pts);
+    }
+    assert_that!(page_widths, elements_are![eq(&612.0), eq(&595.0)]);
+    Ok(())
+}
+
 #[test]
 fn copy_page_range_rejects_invalid_ranges() -> eyre::Result<()> {
     let pdf_bytes = text_pdf()?;
