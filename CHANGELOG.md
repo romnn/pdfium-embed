@@ -5,7 +5,7 @@
 - **Breaking: `DocumentError` is `#[non_exhaustive]`.** A `match` on it needs a wildcard arm.
 - **Encrypted documents.** A PDF that needs a password fails with `DocumentError::Encrypted`,
   `Pdfium::with_document_password` opens it, and `Document::is_encrypted` reports encryption.
-- **Hyphens at line ends.** Every text method returns the hyphen the page shows, not U+0002, and
+- **Hyphens at line ends.** Every text method returns such a hyphen as `-`, not as U+0002, and
   `page_text_words` returns the two halves of a hyphenated word as two words instead of one with a
   box over both lines.
 - **One invalid character no longer empties a page's text.** `page_text` keeps the rest of it.

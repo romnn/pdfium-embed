@@ -808,6 +808,10 @@ impl Document<'_> {
         let mut segments: Vec<TextSegment> = Vec::new();
         let mut previous_glyph: Option<usize> = None;
         for character in page_characters(&text) {
+            if matches!(character.value, Some('\r' | '\n')) {
+                previous_glyph = None;
+                continue;
+            }
             if let Some(glyph) = character.glyph_bounds() {
                 // pdfium-render does not tell which text object drew a character, but pdfium
                 // returns one rectangle for the glyphs of one object, and one more for each
@@ -826,20 +830,17 @@ impl Document<'_> {
                         bounds: glyph,
                     }),
                 }
-            }
-            // pdfium gives a blank glyph below 10 points no size, so no rectangle tells which object
-            // drew it: spaces and joiners on the segment's line are taken for its own, letters and
-            // digits, which can be another object's invisible text, are not.
-            if character.glyph_bounds().is_none() {
-                if matches!(character.value, Some('\r' | '\n')) {
-                    previous_glyph = None;
-                }
-                if previous_glyph.is_none() || character.value.is_some_and(char::is_alphanumeric) {
-                    continue;
-                }
+            } else if previous_glyph.is_none() || !character.is_blank() {
+                // pdfium gives a blank glyph below 10 points no size, so no rectangle tells which
+                // object drew it, and it is taken for the segment's own.
+                // Anything else without a size can be another object's invisible text.
+                continue;
             }
             if let Some(segment) = segments.last_mut() {
                 segment.text.extend(character.value);
+            }
+            if character.is_line_end_hyphen {
+                previous_glyph = None;
             }
         }
         Ok(segments)
@@ -975,6 +976,13 @@ impl PageCharacter {
         self.bounds
             .filter(|bounds| bounds.width() >= MIN_GLYPH_SIZE && bounds.height() >= MIN_GLYPH_SIZE)
     }
+
+    /// Returns whether it is a space or one of the zero-width joiners that shape the letters beside
+    /// them.
+    fn is_blank(&self) -> bool {
+        self.value
+            .is_some_and(|value| value.is_whitespace() || matches!(value, '\u{200c}' | '\u{200d}'))
+    }
 }
 
 /// Reads the characters of a page, in pdfium's order.
@@ -983,6 +991,8 @@ impl PageCharacter {
 /// order in right-to-left text; either way they become one character here.
 /// A surrogate without its other half becomes U+FFFD.
 fn page_characters(text: &pr::PdfPageText<'_>) -> Vec<PageCharacter> {
+    let bounds_of =
+        |character: &pr::PdfPageTextChar<'_>| character.tight_bounds().ok().map(Rect::from_pdfium);
     let chars = text.chars();
     let mut chars = chars.iter().peekable();
     let mut characters = Vec::new();
@@ -991,9 +1001,11 @@ fn page_characters(text: &pr::PdfPageText<'_>) -> Vec<PageCharacter> {
         // pdfium replaces the character of such a hyphen by U+0002, which is also the value of a
         // glyph that has the character code 2 and no Unicode value.
         let is_line_end_hyphen = unicode == 0x2 && matches!(character.is_hyphen(), Ok(true));
+        let bounds = bounds_of(&character);
         if let 0xD800..=0xDFFF = unicode
             && let Some(pair) = chars
                 .peek()
+                .filter(|next| bounds_of(next) == bounds)
                 .and_then(|next| join_surrogates(unicode, next.unicode_value()))
         {
             unicode = pair;
@@ -1008,7 +1020,7 @@ fn page_characters(text: &pr::PdfPageText<'_>) -> Vec<PageCharacter> {
             index: character.index(),
             value,
             is_line_end_hyphen,
-            bounds: character.tight_bounds().ok().map(Rect::from_pdfium),
+            bounds,
             baseline: character.origin_y().ok().map(|points| points.value),
         });
     }

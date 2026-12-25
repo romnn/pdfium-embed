@@ -269,6 +269,20 @@ fn unusual_characters_cost_no_other_text() -> eyre::Result<()> {
     Ok(())
 }
 
+/// Half of a surrogate pair takes nothing from the emoji after it, hidden text of another object
+/// does not join the segment before it, and a line break the page draws ends a segment.
+#[test]
+fn neighbors_do_not_leak_into_characters_and_segments() -> eyre::Result<()> {
+    let pdf_bytes = text_layer_pdf()?;
+    let pdfium = Pdfium::instance()?;
+
+    assert_that!(
+        texts(&pdfium.page_text_segments(&pdf_bytes, 4)?),
+        elements_are![eq(&"\u{fffd}\u{1f600}"), eq(&"Total "), eq(&"a"), eq(&"b"),]
+    );
+    Ok(())
+}
+
 /// A segment holds its own text only, however much of its box other segments cover.
 #[test]
 fn overlapping_segments_keep_their_own_text() -> eyre::Result<()> {
