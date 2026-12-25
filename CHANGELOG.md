@@ -5,6 +5,14 @@
 - **Breaking: `DocumentError` is `#[non_exhaustive]`.** A `match` on it needs a wildcard arm.
 - **Encrypted documents.** A PDF that needs a password fails with `DocumentError::Encrypted`,
   `Pdfium::with_document_password` opens it, and `Document::is_encrypted` reports encryption.
+- **Hyphens at line ends.** Every text method returns such a hyphen as `-`, not as U+0002, and
+  `page_text_words` returns the two halves of a hyphenated word as two words instead of one with a
+  box over both lines.
+- **One invalid character no longer empties a page's text.** `page_text` keeps the rest of it.
+- **Words with every character.** `page_text_words` keeps characters above U+FFFF, such as emoji and
+  mathematical letters, and no longer returns NUL for a glyph without a character.
+- **Text segments hold their own text only.** `page_text_segments` no longer mixes in the text of
+  neighbors that overlap a segment's box, and takes time proportional to the page's text.
 - **Bounded page text.** `Document::page_text_limited` fails with `DocumentError::PageTextTooLong`
   before copying more text out of pdfium than the caller allows.
 - **Breaking: pdfium chromium/8179 with pdfium-render 0.9.7.** `bundled` embeds the newer
