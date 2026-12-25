@@ -437,49 +437,9 @@ impl Pdfium {
         start_page_index: u32,
         page_count: u32,
     ) -> Result<Vec<u8>, crate::DocumentError> {
-        let _guard = self.mutex.lock();
-        let pdfium = pr::Pdfium::default();
-        let source_document = load_document(&pdfium, pdf_bytes, None)?;
-
-        if page_count == 0 {
-            return Err(crate::DocumentError::EmptyPageRange);
-        }
-
-        let total_pages_i32 = source_document.pages().len();
-        let total_pages = u32::try_from(total_pages_i32).unwrap_or(u32::MAX);
-        let end_page_index = start_page_index
-            .checked_add(page_count)
-            .and_then(|exclusive_end| exclusive_end.checked_sub(1))
-            .ok_or(crate::DocumentError::PageRangeOverflow)?;
-
-        if end_page_index >= total_pages {
-            return Err(crate::DocumentError::PageRangeOutOfBounds {
-                start_page_index,
-                end_page_index,
-                total_pages,
-            });
-        }
-
-        let start_page_index_i32 =
-            i32::try_from(start_page_index).map_err(crate::DocumentError::PageIndexOutOfRange)?;
-        let end_page_index_i32 =
-            i32::try_from(end_page_index).map_err(crate::DocumentError::PageIndexOutOfRange)?;
-
-        let mut destination_document = pdfium
-            .create_new_pdf()
-            .map_err(crate::DocumentError::CreateDocument)?;
-        destination_document
-            .pages_mut()
-            .copy_page_range_from_document(
-                &source_document,
-                start_page_index_i32..=end_page_index_i32,
-                0,
-            )
-            .map_err(crate::DocumentError::CopyPageRange)?;
-
-        destination_document
-            .save_to_bytes()
-            .map_err(crate::DocumentError::SaveDocument)
+        self.with_document(pdf_bytes, |doc| {
+            doc.copy_page_range(start_page_index, page_count)
+        })
     }
 
     /// Opens a PDF and passes a [`Document`] handle to the closure.
@@ -532,9 +492,9 @@ impl Pdfium {
     {
         let _guard = self.mutex.lock();
         let pdfium = pr::Pdfium::default();
-        let inner = load_document(&pdfium, pdf_bytes, password)?;
         let doc = Document {
-            inner,
+            pdfium: &pdfium,
+            inner: load_document(&pdfium, pdf_bytes, password)?,
             not_sync: PhantomData,
         };
         f(&doc)
@@ -581,6 +541,7 @@ fn load_document<'a>(
 /// assert_sync::<pdfium_embed::Document<'static>>();
 /// ```
 pub struct Document<'a> {
+    pdfium: &'a pr::Pdfium,
     inner: pr::PdfDocument<'a>,
     /// pdfium-render marks `PdfDocument` `Sync`, which would let scoped threads share the
     /// document and call into pdfium at the same time.
@@ -903,6 +864,61 @@ impl Document<'_> {
         );
 
         Ok(words)
+    }
+
+    /// Copies a contiguous page range into a new PDF and returns the new document bytes.
+    ///
+    /// Page indices are zero-based. The copied pages preserve their original PDF content rather
+    /// than rendering pages to images.
+    /// The new PDF is not encrypted, even when this document is.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the page range is invalid or the copied document cannot be saved.
+    pub fn copy_page_range(
+        &self,
+        start_page_index: u32,
+        page_count: u32,
+    ) -> Result<Vec<u8>, crate::DocumentError> {
+        if page_count == 0 {
+            return Err(crate::DocumentError::EmptyPageRange);
+        }
+
+        let total_pages = self.num_pages();
+        let end_page_index = start_page_index
+            .checked_add(page_count)
+            .and_then(|exclusive_end| exclusive_end.checked_sub(1))
+            .ok_or(crate::DocumentError::PageRangeOverflow)?;
+
+        if end_page_index >= total_pages {
+            return Err(crate::DocumentError::PageRangeOutOfBounds {
+                start_page_index,
+                end_page_index,
+                total_pages,
+            });
+        }
+
+        let start_page_index_i32 =
+            i32::try_from(start_page_index).map_err(crate::DocumentError::PageIndexOutOfRange)?;
+        let end_page_index_i32 =
+            i32::try_from(end_page_index).map_err(crate::DocumentError::PageIndexOutOfRange)?;
+
+        let mut destination_document = self
+            .pdfium
+            .create_new_pdf()
+            .map_err(crate::DocumentError::CreateDocument)?;
+        destination_document
+            .pages_mut()
+            .copy_page_range_from_document(
+                &self.inner,
+                start_page_index_i32..=end_page_index_i32,
+                0,
+            )
+            .map_err(crate::DocumentError::CopyPageRange)?;
+
+        destination_document
+            .save_to_bytes()
+            .map_err(crate::DocumentError::SaveDocument)
     }
 
     fn get_page(&self, page_index: u32) -> Result<pr::PdfPage<'_>, crate::DocumentError> {
