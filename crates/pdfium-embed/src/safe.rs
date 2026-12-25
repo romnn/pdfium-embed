@@ -778,16 +778,11 @@ impl Document<'_> {
             .bounds;
         let text = page.text().map_err(crate::DocumentError::ExtractPageText)?;
 
-        // `inside_rect` allocates whatever length pdfium reports for the box, and no API reports
-        // it without that allocation.
-        // pdfium's text for the box holds each character inside it as one or two UTF-16 units,
-        // plus at most a space or one line break for each character outside it, so checking the
-        // page's character count first bounds the allocation to two units per allowed character.
         let page_chars = usize::try_from(text.len()).unwrap_or(usize::MAX);
         if page_chars > max_chars {
             return Err(too_long);
         }
-        let visible_text = text.inside_rect(visible_box);
+        let visible_text = text_inside(&page_characters(&text), Rect::from_pdfium(visible_box));
         if visible_text.chars().count() > max_chars {
             return Err(too_long);
         }
@@ -795,6 +790,10 @@ impl Document<'_> {
     }
 
     /// Extracts the positioned text segments of one page.
+    ///
+    /// A segment is a stretch of consecutive characters that one text-showing operator of the PDF
+    /// drew, often a line or a part of one, with the box around its glyphs.
+    /// Its text ends with a space when a space follows it on the page, and holds no line break.
     ///
     /// # Errors
     ///
@@ -805,27 +804,56 @@ impl Document<'_> {
     ) -> Result<Vec<TextSegment>, crate::DocumentError> {
         let page = self.get_page(page_index)?;
         let text = page.text().map_err(crate::DocumentError::ExtractPageText)?;
-        let segments = text
-            .segments()
-            .iter()
-            .map(|segment| TextSegment {
-                text: segment.text(),
-                bounds: Rect::from_pdfium(segment.bounds()),
-            })
-            .collect();
+
+        let mut segments: Vec<TextSegment> = Vec::new();
+        let mut previous_glyph: Option<usize> = None;
+        for character in page_characters(&text) {
+            if let Some(glyph) = character.glyph_bounds() {
+                // pdfium-render does not tell which text object drew a character, but pdfium
+                // returns one rectangle for the glyphs of one object, and one more for each
+                // change of object between them.
+                let continues_segment = previous_glyph.is_some_and(|previous| {
+                    let count = character.index - previous + 1;
+                    text.segments_subset(previous, count).len() == 1
+                });
+                previous_glyph = Some(character.index);
+                match segments.last_mut() {
+                    Some(segment) if continues_segment => {
+                        segment.bounds = segment.bounds.union(glyph);
+                    }
+                    _ => segments.push(TextSegment {
+                        text: String::new(),
+                        bounds: glyph,
+                    }),
+                }
+            }
+            // pdfium gives a blank glyph below 10 points no size, so no rectangle tells which object
+            // drew it: spaces and joiners on the segment's line are taken for its own, letters and
+            // digits, which can be another object's invisible text, are not.
+            if character.glyph_bounds().is_none() {
+                if matches!(character.value, Some('\r' | '\n')) {
+                    previous_glyph = None;
+                }
+                if previous_glyph.is_none() || character.value.is_some_and(char::is_alphanumeric) {
+                    continue;
+                }
+            }
+            if let Some(segment) = segments.last_mut() {
+                segment.text.extend(character.value);
+            }
+        }
         Ok(segments)
     }
 
     /// Extracts visual words (text + tight bounding box) from a page.
     ///
-    /// [`page_text_segments`](Self::page_text_segments) returns the line-level runs
-    /// produced by pdfium's `FPDFText_CountRects`: a single rectangle merges every
-    /// character on a line that shares the same font, so its text routinely contains
-    /// spaces and can span the whole line.
+    /// [`page_text_segments`](Self::page_text_segments) returns the runs the PDF was
+    /// drawn in, so its text routinely contains spaces and can span the whole line.
     /// This instead returns one box per visual word: it walks individual characters
     /// (`FPDFText_GetCharBox`) and groups adjacent glyphs into words, unioning
     /// their tight glyph bounds.
-    /// Whitespace always starts a new word.
+    /// Whitespace always starts a new word, and so does a line end after a hyphen: the
+    /// two halves of a hyphenated word are two words, the first of which keeps the hyphen.
     /// A noticeably smaller glyph raised or lowered next to a word, such as a footnote
     /// marker, also starts one even when the PDF text stream stores it next to the base
     /// word without whitespace; this is a heuristic over glyph sizes and positions.
@@ -849,11 +877,12 @@ impl Document<'_> {
         let mut previous_glyph_bounds: Option<Rect> = None;
         let mut previous_glyph: Option<char> = None;
 
-        for character in text.chars().iter() {
-            let unicode = character.unicode_char();
-            let is_separator = unicode.is_none_or(char::is_whitespace);
+        for character in page_characters(&text) {
+            let Some(value) = character.value else {
+                continue;
+            };
 
-            if is_separator {
+            if value.is_whitespace() {
                 push_current_word(
                     &mut words,
                     &mut current_text,
@@ -864,11 +893,11 @@ impl Document<'_> {
                 continue;
             }
 
-            let bounds = character.tight_bounds().ok().map(Rect::from_pdfium);
+            let bounds = character.bounds;
 
-            if let (Some(previous_bounds), Some(previous), Some(next_bounds), Some(next)) =
-                (previous_glyph_bounds, previous_glyph, bounds, unicode)
-                && should_start_new_text_word(previous_bounds, previous, next_bounds, next)
+            if let (Some(previous_bounds), Some(previous), Some(next_bounds)) =
+                (previous_glyph_bounds, previous_glyph, bounds)
+                && should_start_new_text_word(previous_bounds, previous, next_bounds, value)
             {
                 push_current_word(
                     &mut words,
@@ -879,18 +908,26 @@ impl Document<'_> {
                 );
             }
 
-            if let Some(value) = unicode {
-                current_text.push(value);
-            }
+            current_text.push(value);
             if let Some(rect) = bounds {
                 current_bounds = Some(match current_bounds {
                     Some(existing) => existing.union(rect),
                     None => rect,
                 });
-                if unicode.is_some_and(char::is_alphanumeric) {
+                if value.is_alphanumeric() {
                     previous_glyph_bounds = Some(rect);
-                    previous_glyph = unicode;
+                    previous_glyph = Some(value);
                 }
+            }
+
+            if character.is_line_end_hyphen {
+                push_current_word(
+                    &mut words,
+                    &mut current_text,
+                    &mut current_bounds,
+                    &mut previous_glyph_bounds,
+                    &mut previous_glyph,
+                );
             }
         }
 
@@ -913,6 +950,114 @@ impl Document<'_> {
             .get(page_index_i32)
             .map_err(|source| crate::DocumentError::GetPage { page_index, source })
     }
+}
+
+/// One character of a page's text.
+struct PageCharacter {
+    /// The index pdfium has it at.
+    index: usize,
+    /// `None` for a glyph pdfium knows no character for.
+    value: Option<char>,
+    /// Whether it is a hyphen at the end of a line, after which pdfium generates no line break.
+    is_line_end_hyphen: bool,
+    bounds: Option<Rect>,
+    /// The height of its baseline on the page.
+    baseline: Option<f32>,
+}
+
+impl PageCharacter {
+    /// Returns the character's box, unless it is one pdfium leaves out of a segment's rectangle
+    /// for being empty, such as that of a space or line break pdfium generated.
+    fn glyph_bounds(&self) -> Option<Rect> {
+        /// The smallest width and height pdfium counts, in points.
+        const MIN_GLYPH_SIZE: f32 = 0.01;
+
+        self.bounds
+            .filter(|bounds| bounds.width() >= MIN_GLYPH_SIZE && bounds.height() >= MIN_GLYPH_SIZE)
+    }
+}
+
+/// Reads the characters of a page, in pdfium's order.
+///
+/// pdfium lists a character above U+FFFF as its two UTF-16 surrogates with the same box, in reverse
+/// order in right-to-left text; either way they become one character here.
+/// A surrogate without its other half becomes U+FFFD.
+fn page_characters(text: &pr::PdfPageText<'_>) -> Vec<PageCharacter> {
+    let chars = text.chars();
+    let mut chars = chars.iter().peekable();
+    let mut characters = Vec::new();
+    while let Some(character) = chars.next() {
+        let mut unicode = character.unicode_value();
+        // pdfium replaces the character of such a hyphen by U+0002, which is also the value of a
+        // glyph that has the character code 2 and no Unicode value.
+        let is_line_end_hyphen = unicode == 0x2 && matches!(character.is_hyphen(), Ok(true));
+        if let 0xD800..=0xDFFF = unicode
+            && let Some(pair) = chars
+                .peek()
+                .and_then(|next| join_surrogates(unicode, next.unicode_value()))
+        {
+            unicode = pair;
+            chars.next();
+        }
+        let value = match unicode {
+            0 => None,
+            _ if is_line_end_hyphen => Some('-'),
+            _ => Some(char::from_u32(unicode).unwrap_or(char::REPLACEMENT_CHARACTER)),
+        };
+        characters.push(PageCharacter {
+            index: character.index(),
+            value,
+            is_line_end_hyphen,
+            bounds: character.tight_bounds().ok().map(Rect::from_pdfium),
+            baseline: character.origin_y().ok().map(|points| points.value),
+        });
+    }
+    characters
+}
+
+/// Joins the two halves of a UTF-16 surrogate pair, given in either order.
+fn join_surrogates(one: u32, other: u32) -> Option<u32> {
+    let (high, low) = (one.min(other), one.max(other));
+    (matches!(high, 0xD800..=0xDBFF) && matches!(low, 0xDC00..=0xDFFF))
+        .then(|| 0x1_0000 + ((high - 0xD800) << 10) + (low - 0xDC00))
+}
+
+/// Returns the text of the characters that overlap `area`, laid out as pdfium's
+/// `FPDFText_GetBoundedText` does.
+///
+/// Between them goes a line break where characters on another line were left out, such as the ones
+/// pdfium generates, and a space where a space was.
+fn text_inside(characters: &[PageCharacter], area: Rect) -> String {
+    let mut text = String::new();
+    let mut line = Some(0.0);
+    let mut follows_shown = false;
+    let mut follows_left_out = false;
+    for character in characters {
+        let is_shown = character.bounds.is_some_and(|bounds| {
+            bounds.left.max(area.left) < bounds.right.min(area.right)
+                && bounds.bottom.max(area.bottom) < bounds.top.min(area.top)
+        });
+        if is_shown {
+            if follows_left_out && character.baseline != line {
+                line = character.baseline;
+                if !text.is_empty() {
+                    text.push_str("\r\n");
+                }
+            }
+            text.extend(character.value);
+            follows_shown = true;
+            follows_left_out = false;
+        } else if character.value == Some(' ') {
+            if follows_shown {
+                text.push(' ');
+            }
+            follows_shown = false;
+        } else {
+            follows_shown = false;
+            follows_left_out = true;
+        }
+    }
+    text
 }
 
 fn push_current_word(

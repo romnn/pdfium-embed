@@ -15,6 +15,18 @@ fn text_pdf() -> eyre::Result<Vec<u8>> {
     crate::fixture("text.pdf")
 }
 
+/// A four-page document of the less ordinary text a PDF can hold.
+///
+/// Page 0 sets one sentence on two lines, the first of which ends in `inter-`.
+/// Page 1 maps glyphs to characters above U+FFFF, and draws one no character is known for.
+/// Page 2 sets `DRAFT` diagonally across two lines so close that their boxes overlap.
+/// Page 3 sets a no-break space, and a space that starts a line, in 9-point text, where pdfium
+/// gives them no size, an emoji between Hebrew letters, half of a surrogate pair, and a glyph with
+/// the character code 2 and no Unicode value.
+fn text_layer_pdf() -> eyre::Result<Vec<u8>> {
+    crate::fixture("text-layer.pdf")
+}
+
 #[test]
 fn can_load_rejects_garbage() -> eyre::Result<()> {
     let pdfium = Pdfium::instance()?;
@@ -168,6 +180,124 @@ fn page_text_words_splits_lines_into_word_boxes() -> eyre::Result<()> {
     }
 
     Ok(())
+}
+
+/// Every text method reads a hyphen at a line end as the hyphen the page shows, and the two halves
+/// of the hyphenated word are two words, each with its box on its own line.
+#[test]
+fn hyphen_at_a_line_end_keeps_both_halves_on_their_lines() -> eyre::Result<()> {
+    let pdf_bytes = text_layer_pdf()?;
+    let pdfium = Pdfium::instance()?;
+
+    assert_that!(
+        pdfium.page_text(&pdf_bytes, 0)?.as_str(),
+        eq("The bank opened several inter-national branches in one year")
+    );
+    let segments = pdfium.page_text_segments(&pdf_bytes, 0)?;
+    assert_that!(
+        texts(&segments),
+        elements_are![
+            eq(&"The bank opened several inter-"),
+            eq(&"national branches in one year"),
+        ]
+    );
+
+    let words = pdfium.page_text_words(&pdf_bytes, 0)?;
+    let first_half = find(&words, "inter-")?;
+    let second_half = find(&words, "national")?;
+    assert_that!(first_half.bounds.height(), lt(11.0));
+    assert_that!(second_half.bounds.height(), lt(11.0));
+    assert_that!(second_half.bounds.top, lt(first_half.bounds.bottom));
+    Ok(())
+}
+
+/// Words and segments hold the characters `page_text` returns: a character above U+FFFF is one
+/// character of its word, and a glyph without a character adds nothing.
+#[test]
+fn words_and_segments_hold_the_characters_of_the_text() -> eyre::Result<()> {
+    let pdf_bytes = text_layer_pdf()?;
+    let pdfium = Pdfium::instance()?;
+
+    let lines = [
+        "let \u{1d465} = \u{1d466} + 1",
+        "ab\u{20bb7}cd name",
+        "abcd word",
+    ];
+    assert_that!(
+        pdfium.page_text(&pdf_bytes, 1)?.lines().collect::<Vec<_>>(),
+        container_eq(lines)
+    );
+    assert_that!(
+        texts(&pdfium.page_text_segments(&pdf_bytes, 1)?),
+        container_eq(lines)
+    );
+    assert_that!(
+        texts(&pdfium.page_text_words(&pdf_bytes, 1)?),
+        container_eq(
+            lines
+                .iter()
+                .flat_map(|line| line.split(' '))
+                .collect::<Vec<_>>()
+        )
+    );
+    Ok(())
+}
+
+/// An emoji between right-to-left letters is one character, half of a surrogate pair costs no other
+/// text, and only a hyphen reads as one.
+#[test]
+fn unusual_characters_cost_no_other_text() -> eyre::Result<()> {
+    let pdf_bytes = text_layer_pdf()?;
+    let pdfium = Pdfium::instance()?;
+
+    let text = pdfium.page_text(&pdf_bytes, 3)?;
+    let lines: Vec<&str> = text.lines().collect();
+    assert_that!(
+        lines,
+        elements_are![
+            eq(&"Table\u{a0}1"),
+            eq(&" 2"),
+            contains_substring("\u{1f600}"),
+            eq(&"a \u{fffd} b"),
+            eq(&"3 \u{2} 4"),
+        ]
+    );
+    let segments = pdfium.page_text_segments(&pdf_bytes, 3)?;
+    assert!(texts(&segments).starts_with(&["Table\u{a0}1", "2"]));
+    let lines: String = lines.into_iter().map(str::trim_start).collect();
+    assert_that!(texts(&segments).concat(), eq(&lines));
+    Ok(())
+}
+
+/// A segment holds its own text only, however much of its box other segments cover.
+#[test]
+fn overlapping_segments_keep_their_own_text() -> eyre::Result<()> {
+    let pdf_bytes = text_layer_pdf()?;
+    let pdfium = Pdfium::instance()?;
+
+    let segments = pdfium.page_text_segments(&pdf_bytes, 2)?;
+    assert_that!(
+        texts(&segments),
+        elements_are![eq(&"gypsy lines"), eq(&"tight Leading "), eq(&"DRAFT")]
+    );
+    let line = find(&segments, "gypsy lines")?;
+    let watermark = find(&segments, "DRAFT")?;
+    assert_that!(line.bounds.does_overlap(&watermark.bounds), is_true());
+    Ok(())
+}
+
+fn texts(segments: &[TextSegment]) -> Vec<&str> {
+    segments
+        .iter()
+        .map(|segment| segment.text.as_str())
+        .collect()
+}
+
+fn find<'a>(segments: &'a [TextSegment], text: &str) -> eyre::Result<&'a TextSegment> {
+    segments
+        .iter()
+        .find(|segment| segment.text == text)
+        .ok_or_else(|| eyre::eyre!("no {text:?} in {:?}", texts(segments)))
 }
 
 /// Returns whether `words` has a `marker` word starting within one line height after a `base`
