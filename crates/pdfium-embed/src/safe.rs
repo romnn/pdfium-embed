@@ -978,8 +978,16 @@ struct PageCharacter {
     /// Whether it is a hyphen at the end of a line, after which pdfium generates no line break.
     is_line_end_hyphen: bool,
     bounds: Option<Rect>,
-    /// The height of its baseline on the page.
-    baseline: Option<f32>,
+    baseline: Option<Baseline>,
+}
+
+/// Where the baseline of a character is on the page.
+#[derive(Clone, Copy, PartialEq)]
+enum Baseline {
+    /// The horizontal position, for text that runs straight up or down the page.
+    Vertical(f32),
+    /// The height, for all other text.
+    Other(f32),
 }
 
 impl PageCharacter {
@@ -1009,6 +1017,17 @@ impl PageCharacter {
 fn page_characters(text: &pr::PdfPageText<'_>) -> Vec<PageCharacter> {
     let bounds_of =
         |character: &pr::PdfPageTextChar<'_>| character.tight_bounds().ok().map(Rect::from_pdfium);
+    let baseline_of = |character: &pr::PdfPageTextChar<'_>| {
+        let (x, y) = character.origin().ok()?;
+        // Text advances by `a` across the page and by `b` up it.
+        // A computed rotation by 90 degrees leaves a tiny `a`.
+        let matrix = character.matrix().ok()?;
+        Some(if matrix.a().abs() < matrix.b().abs() * 0.001 {
+            Baseline::Vertical(x.value)
+        } else {
+            Baseline::Other(y.value)
+        })
+    };
     let chars = text.chars();
     let mut chars = chars.iter().peekable();
     let mut characters = Vec::new();
@@ -1037,7 +1056,7 @@ fn page_characters(text: &pr::PdfPageText<'_>) -> Vec<PageCharacter> {
             value,
             is_line_end_hyphen,
             bounds,
-            baseline: character.origin_y().ok().map(|points| points.value),
+            baseline: baseline_of(&character),
         });
     }
     characters
@@ -1051,13 +1070,13 @@ fn join_surrogates(one: u32, other: u32) -> Option<u32> {
 }
 
 /// Returns the text of the characters that overlap `area`, laid out as pdfium's
-/// `FPDFText_GetBoundedText` does.
+/// `FPDFText_GetBoundedText` does for text that runs across the page.
 ///
 /// Between them goes a line break where characters on another line were left out, such as the ones
 /// pdfium generates, and a space where a space was.
 fn text_inside(characters: &[PageCharacter], area: Rect) -> String {
     let mut text = String::new();
-    let mut line = Some(0.0);
+    let mut line = None;
     let mut follows_shown = false;
     let mut follows_left_out = false;
     for character in characters {
