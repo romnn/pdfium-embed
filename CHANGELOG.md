@@ -8,6 +8,8 @@
 - **Hyphens at line ends.** Every text method returns such a hyphen as `-`, not as U+0002, and
   `page_text_words` returns the two halves of a hyphenated word as two words instead of one with a
   box over both lines.
+- **Every line of a rotated page is a line of its text.** `page_text` joined the lines that run up or
+  down the page, all but the first.
 - **One invalid character no longer empties a page's text.** `page_text` keeps the rest of it.
 - **Words with every character.** `page_text_words` keeps characters above U+FFFF, such as emoji and
   mathematical letters, and no longer returns NUL for a glyph without a character.

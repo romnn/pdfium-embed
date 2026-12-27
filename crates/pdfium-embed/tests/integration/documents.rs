@@ -149,6 +149,44 @@ fn page_text_reads_rotated_and_offset_pages() -> eyre::Result<()> {
     Ok(())
 }
 
+/// Labels at any angle are lines of their own: steep ones that start at the same horizontal position,
+/// and a vertical one as far from the left edge as the line before is from the bottom.
+#[test]
+fn page_text_breaks_labels_at_any_angle() -> eyre::Result<()> {
+    let pdf_bytes = crate::fixture("labels.pdf")?;
+    let text = Pdfium::instance()?.page_text(&pdf_bytes, 0)?;
+    assert_that!(
+        text.lines().collect::<Vec<_>>(),
+        container_eq([
+            "Heading",
+            "Upper steep label",
+            "Lower steep label",
+            "A line across",
+            "Vertical label",
+            "Next vertical label",
+            "Last vertical label",
+        ])
+    );
+    Ok(())
+}
+
+/// Every line is a line of the text on a page whose lines run up or down it.
+#[test]
+fn page_text_breaks_the_lines_of_a_rotated_page() -> eyre::Result<()> {
+    let pdfium = Pdfium::instance()?;
+    // The second line of the first page lies on the origin.
+    for name in ["lines-rotate-90.pdf", "lines-rotate-270.pdf"] {
+        let pdf_bytes = crate::fixture(name)?;
+        let text = pdfium.page_text(&pdf_bytes, 0)?;
+        assert_that!(
+            text.lines().collect::<Vec<_>>(),
+            container_eq(["First line", "Second line", "Third line"]),
+            "{name}"
+        );
+    }
+    Ok(())
+}
+
 #[test]
 fn page_text_words_splits_lines_into_word_boxes() -> eyre::Result<()> {
     let pdf_bytes = text_pdf()?;
